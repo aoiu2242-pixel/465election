@@ -1,0 +1,1543 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>衆院選ウォーズ465：2026</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- Firebase Realtime Database (compat) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <style>
+    body {
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    .pref-tile {
+      transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+    }
+    .pref-tile:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 18px -6px rgba(15, 23, 42, 0.22);
+    }
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.55);
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen antialiased selection:bg-sky-500/30">
+  <!-- トップヘッダー -->
+  <header class="sticky top-0 z-30 bg-slate-900/90 backdrop-blur border-b border-slate-800">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 via-indigo-500 to-rose-500 flex items-center justify-center font-extrabold text-white shadow-lg shadow-sky-500/20">
+          465
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-extrabold tracking-tight text-white">衆院選ウォーズ465：2026</h1>
+          <p class="text-xs text-slate-400">全47都道府県・465議席｜過半数 233議席 争奪ストラテジー</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 sm:gap-3">
+        <span id="syncStatusBadge" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700">
+          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          待機中
+        </span>
+        <button id="backToLobbyBtn" type="button" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-800 hover:bg-slate-700 active:scale-[0.99] text-slate-200 border border-slate-700 transition">
+          ロビーへ戻る
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- トースト通知エリア -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- メインコンテナ -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6">
+    <!-- ==================== ロビー画面 ==================== -->
+    <section id="lobbyScreen" class="space-y-6">
+      <!-- モード選択タブ -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <button id="tabAiMode" type="button" class="p-4 rounded-2xl border text-left transition flex items-start gap-4 bg-sky-500/15 border-sky-400 shadow-lg shadow-sky-500/10">
+          <div class="w-11 h-11 rounded-xl bg-sky-500/20 border border-sky-400/40 flex items-center justify-center text-xl shrink-0">
+            🤖
+          </div>
+          <div>
+            <div class="font-bold text-base text-white">AI対戦</div>
+            <p class="text-xs sm:text-sm text-slate-300 mt-0.5">3段階のAI難易度を選んでシングルプレイ。おまかせ即開始にも対応。</p>
+          </div>
+        </button>
+
+        <button id="tabOnlineMode" type="button" class="p-4 rounded-2xl border text-left transition flex items-start gap-4 bg-slate-900/80 border-slate-800 hover:border-slate-700">
+          <div class="w-11 h-11 rounded-xl bg-rose-500/20 border border-rose-400/40 flex items-center justify-center text-xl shrink-0">
+            🌐
+          </div>
+          <div>
+            <div class="font-bold text-base text-white">オンライン対戦</div>
+            <p class="text-xs sm:text-sm text-slate-400 mt-0.5">自分の政党名を設定してルーム作成／コード参加でリアルタイム対戦。</p>
+          </div>
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- 左：陣営＆リーダー設定 -->
+        <div class="lg:col-span-7 bg-slate-900/90 border border-slate-800 rounded-2xl p-5 sm:p-6 space-y-6 shadow-xl">
+          <div>
+            <h2 class="text-base sm:text-lg font-bold text-white">あなたの政党・リーダー設定</h2>
+            <p class="text-xs sm:text-sm text-slate-400 mt-0.5">オンライン対戦では各自が自分の政党名を決めて対戦します。</p>
+          </div>
+
+          <!-- 政党名入力 -->
+          <div class="space-y-2">
+            <label for="myPartyInput" class="block text-xs font-semibold uppercase tracking-wider text-slate-300">
+              自分の政党名
+            </label>
+            <div class="flex flex-col sm:flex-row gap-2">
+              <input id="myPartyInput" type="text" maxlength="20" value="未来創造党" placeholder="例：未来創造党" class="flex-1 px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 focus:border-sky-400 focus:outline-none text-sm sm:text-base text-white font-semibold" />
+              <button id="randomPartyBtn" type="button" class="px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs sm:text-sm font-semibold text-slate-200 border border-slate-700 transition shrink-0">
+                党名おまかせ
+              </button>
+            </div>
+          </div>
+
+          <!-- リーダー選択 -->
+          <div class="space-y-3">
+            <div class="text-xs font-semibold uppercase tracking-wider text-slate-300">代表リーダーを選択</div>
+            <div id="leaderCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+          </div>
+        </div>
+
+        <!-- 右：AI対戦パネル / オンライン対戦パネル -->
+        <div class="lg:col-span-5 space-y-6">
+          <!-- AI対戦パネル -->
+          <div id="aiSetupPanel" class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 sm:p-6 space-y-5 shadow-xl">
+            <div>
+              <h2 class="text-base sm:text-lg font-bold text-white">AI対戦 設定</h2>
+              <p class="text-xs sm:text-sm text-slate-400 mt-0.5">AIの強さを3段階から選んで選挙戦を始めましょう。</p>
+            </div>
+
+            <!-- 難易度3段階 -->
+            <div class="grid grid-cols-3 gap-2">
+              <button type="button" data-ai-diff="easy" class="ai-diff-btn px-3 py-3 rounded-xl border text-center transition bg-slate-950 border-slate-800 hover:border-slate-600">
+                <div class="text-xs font-bold text-emerald-400">EASY</div>
+                <div class="text-sm font-bold text-white mt-0.5">イージー</div>
+              </button>
+              <button type="button" data-ai-diff="normal" class="ai-diff-btn px-3 py-3 rounded-xl border text-center transition bg-sky-500/20 border-sky-400 shadow">
+                <div class="text-xs font-bold text-sky-300">NORMAL</div>
+                <div class="text-sm font-bold text-white mt-0.5">ノーマル</div>
+              </button>
+              <button type="button" data-ai-diff="hard" class="ai-diff-btn px-3 py-3 rounded-xl border text-center transition bg-slate-950 border-slate-800 hover:border-slate-600">
+                <div class="text-xs font-bold text-rose-400">HARD</div>
+                <div class="text-sm font-bold text-white mt-0.5">ハード</div>
+              </button>
+            </div>
+
+            <div id="aiDiffDesc" class="p-3.5 rounded-xl bg-slate-950/90 border border-slate-800 text-xs text-slate-300 leading-relaxed">
+              標準的な判断力で演説とSNS拡散を行います。まずはこの難易度からおすすめです。
+            </div>
+
+            <div class="space-y-2.5 pt-1">
+              <button id="startAiMatchBtn" type="button" class="w-full py-3.5 px-5 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 active:scale-[0.99] text-white font-bold text-sm sm:text-base shadow-lg shadow-sky-500/25 transition">
+                AI対戦を開始する
+              </button>
+              <button id="startRandomAiMatchBtn" type="button" class="w-full py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs sm:text-sm border border-slate-700 transition">
+                おまかせ相手とAI対戦（即開始）
+              </button>
+            </div>
+          </div>
+
+          <!-- オンライン対戦パネル -->
+          <div id="onlineSetupPanel" class="hidden bg-slate-900/90 border border-slate-800 rounded-2xl p-5 sm:p-6 space-y-5 shadow-xl">
+            <div>
+              <h2 class="text-base sm:text-lg font-bold text-white">オンラインルーム対戦</h2>
+              <p class="text-xs sm:text-sm text-slate-400 mt-0.5">ルームIDは自動生成されます。相手がコードを入れて参加するとすぐ開始します。</p>
+            </div>
+
+            <div class="space-y-2">
+              <label for="roomIdInput" class="block text-xs font-semibold uppercase tracking-wider text-slate-300">
+                ルームコード（自動生成・入力可）
+              </label>
+              <div class="flex gap-2">
+                <input id="roomIdInput" type="text" maxlength="12" class="flex-1 px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 focus:border-rose-400 focus:outline-none text-sm font-mono uppercase tracking-wider text-white font-bold" />
+                <button id="regenRoomIdBtn" type="button" class="px-3.5 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-slate-700 transition shrink-0">
+                  再生成
+                </button>
+                <button id="copyRoomIdBtn" type="button" class="px-3.5 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-slate-700 transition shrink-0">
+                  コピー
+                </button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button id="createRoomMatchBtn" type="button" class="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-rose-500 to-pink-600 hover:from-rose-400 hover:to-pink-500 active:scale-[0.99] text-white font-bold text-sm shadow-lg shadow-rose-500/20 transition">
+                ルームを作成して待機
+              </button>
+              <button id="joinRoomMatchBtn" type="button" class="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 active:scale-[0.99] text-white font-bold text-sm shadow-lg shadow-emerald-500/20 transition">
+                コードで参加して即開始
+              </button>
+            </div>
+
+            <div id="onlineRoomStatusBox" class="p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-300 space-y-1">
+              <div class="font-semibold text-slate-200">ルーム待機ステータス</div>
+              <div id="onlineRoomStatusText" class="text-slate-400">未接続。ルームを作成するか、相手のコードを入力して参加してください。</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 対戦画面 ==================== -->
+    <section id="battleScreen" class="hidden space-y-5">
+      <!-- 議席状況＆陣営スコアバー -->
+      <div class="bg-slate-900/95 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
+          <div class="flex items-center gap-2">
+            <span id="turnBadge" class="px-3 py-1 rounded-full font-bold bg-sky-500/20 text-sky-300 border border-sky-400/40">
+              ターン 1 / 12
+            </span>
+            <span id="modeBadge" class="px-3 py-1 rounded-full font-semibold bg-slate-800 text-slate-300 border border-slate-700">
+              AI対戦（ノーマル）
+            </span>
+          </div>
+          <div class="font-semibold text-amber-300">
+            勝利条件：先に 233 議席到達（または12ターン終了時最多議席）
+          </div>
+        </div>
+
+        <!-- 陣営1（P1） vs 陣営2（P2）カード -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
+          <!-- 陣営1 -->
+          <div id="p1Card" class="p-4 rounded-xl bg-slate-950/90 border border-sky-500/40 flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="w-3 h-3 rounded-full bg-sky-400 shrink-0"></span>
+                <span id="p1PartyLabel" class="font-extrabold text-base sm:text-lg text-white truncate">政党A</span>
+                <span id="p1LeaderLabel" class="text-xs px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">リーダー</span>
+              </div>
+              <div class="mt-2 flex flex-wrap items-center gap-3 text-xs text-slate-300">
+                <span>資金: <strong id="p1FundsLabel" class="text-amber-300">0</strong>万円</span>
+                <span>協力者: <strong id="p1SupportersLabel" class="text-emerald-300">0</strong>人</span>
+                <span>SNS拡散: <strong id="p1SnsLabel" class="text-fuchsia-300">0</strong></span>
+              </div>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="text-xs text-slate-400">獲得議席</div>
+              <div id="p1SeatsLabel" class="text-2xl sm:text-3xl font-black text-sky-400">0</div>
+            </div>
+          </div>
+
+          <!-- 陣営2 -->
+          <div id="p2Card" class="p-4 rounded-xl bg-slate-950/90 border border-rose-500/40 flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="w-3 h-3 rounded-full bg-rose-400 shrink-0"></span>
+                <span id="p2PartyLabel" class="font-extrabold text-base sm:text-lg text-white truncate">政党B</span>
+                <span id="p2LeaderLabel" class="text-xs px-2 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/30">リーダー</span>
+              </div>
+              <div class="mt-2 flex flex-wrap items-center gap-3 text-xs text-slate-300">
+                <span>資金: <strong id="p2FundsLabel" class="text-amber-300">0</strong>万円</span>
+                <span>協力者: <strong id="p2SupportersLabel" class="text-emerald-300">0</strong>人</span>
+                <span>SNS拡散: <strong id="p2SnsLabel" class="text-fuchsia-300">0</strong></span>
+              </div>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="text-xs text-slate-400">獲得議席</div>
+              <div id="p2SeatsLabel" class="text-2xl sm:text-3xl font-black text-rose-400">0</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 議席ゲージ（過半数233ライン表示） -->
+        <div class="space-y-1.5">
+          <div class="flex justify-between text-[11px] text-slate-400">
+            <span id="p1GaugeCaption">陣営1: 0議席</span>
+            <span class="font-bold text-amber-300">過半数ライン: 233 / 465</span>
+            <span id="p2GaugeCaption">陣営2: 0議席</span>
+          </div>
+          <div class="relative w-full h-4 rounded-full bg-slate-800 overflow-hidden border border-slate-700 flex">
+            <div id="p1SeatBar" class="bg-sky-500 h-full transition-all duration-300" style="width: 0%"></div>
+            <div id="p2SeatBar" class="bg-rose-500 h-full transition-all duration-300 ml-auto" style="width: 0%"></div>
+            <div class="absolute top-0 bottom-0 left-1/2 w-0.5 bg-amber-300/90 z-10" title="過半数233議席"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- メイン2カラム：左（47都道府県日本地図）/ 右（選挙アクション＆選択地域＆速報ログ） -->
+      <div class="grid grid-cols-1 xl:grid-cols-12 gap-5">
+        <!-- 左：47都道府県日本地図ボード -->
+        <div class="xl:col-span-7 bg-slate-900/95 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base sm:text-lg font-bold text-white">47都道府県 日本地図議席ボード</h2>
+              <p class="text-xs text-slate-400">都道府県をクリックして選挙区を選択。各タイルに議席数と優勢政党を表示します。</p>
+            </div>
+            <div class="flex items-center gap-3 text-xs">
+              <span class="inline-flex items-center gap-1.5 text-sky-300">
+                <span class="w-2.5 h-2.5 rounded-sm bg-sky-500"></span>
+                <span id="legendP1Name">陣営1優勢</span>
+              </span>
+              <span class="inline-flex items-center gap-1.5 text-rose-300">
+                <span class="w-2.5 h-2.5 rounded-sm bg-rose-500"></span>
+                <span id="legendP2Name">陣営2優勢</span>
+              </span>
+            </div>
+          </div>
+
+          <!-- 地域ブロック別 議席サマリー -->
+          <div id="regionSummaryRow" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+
+          <!-- 日本地図レイアウト（北→南・西→東のグリッド配置） -->
+          <div class="bg-slate-950/90 border border-slate-800 rounded-2xl p-3 sm:p-4 overflow-x-auto custom-scroll">
+            <div id="japanMapGrid" class="min-w-[640px] grid grid-cols-12 gap-1.5 auto-rows-[58px]"></div>
+          </div>
+        </div>
+
+        <!-- 右：手番操作＆選択地域＆選挙速報 -->
+        <div class="xl:col-span-5 space-y-5">
+          <!-- 選択中選挙区カード -->
+          <div class="bg-slate-900/95 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <div class="text-xs text-slate-400">選択中の選挙区</div>
+                <h3 id="selectedPrefName" class="text-xl font-extrabold text-white">東京都</h3>
+              </div>
+              <div class="text-right">
+                <div class="text-xs text-slate-400">定数</div>
+                <div id="selectedPrefSeats" class="text-xl font-black text-amber-300">30議席</div>
+              </div>
+            </div>
+
+            <div class="space-y-2">
+              <div class="flex justify-between text-xs font-semibold">
+                <span id="prefP1ShareLabel" class="text-sky-300">陣営1: 50%</span>
+                <span id="prefLeaderBadge" class="px-2 py-0.5 rounded bg-slate-800 text-slate-200">接戦</span>
+                <span id="prefP2ShareLabel" class="text-rose-300">陣営2: 50%</span>
+              </div>
+              <div class="w-full h-3 rounded-full bg-slate-800 overflow-hidden flex">
+                <div id="prefP1Bar" class="bg-sky-500 h-full transition-all duration-300" style="width: 50%"></div>
+                <div id="prefP2Bar" class="bg-rose-500 h-full transition-all duration-300 ml-auto" style="width: 50%"></div>
+              </div>
+              <div class="flex justify-between text-xs text-slate-400 pt-0.5">
+                <span id="prefP1SeatsDetail">獲得: 15議席</span>
+                <span id="prefP2SeatsDetail">獲得: 15議席</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 選挙アクションパネル -->
+          <div class="bg-slate-900/95 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="text-base font-bold text-white">選挙アクション</h3>
+              <span id="turnActionHint" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                あなたの番です
+              </span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button id="actionSpeechBtn" type="button" class="p-3 rounded-xl bg-sky-600/20 hover:bg-sky-600/30 disabled:opacity-40 disabled:pointer-events-none border border-sky-400/40 text-left transition">
+                <div class="font-bold text-sm text-sky-200">🎤 街頭演説</div>
+                <div class="text-[11px] text-slate-300 mt-0.5">費用100万円｜選択選挙区の支持率UP</div>
+              </button>
+
+              <button id="actionSnsBtn" type="button" class="p-3 rounded-xl bg-fuchsia-600/20 hover:bg-fuchsia-600/30 disabled:opacity-40 disabled:pointer-events-none border border-fuchsia-400/40 text-left transition">
+                <div class="font-bold text-sm text-fuchsia-200">📱 SNS拡散</div>
+                <div class="text-[11px] text-slate-300 mt-0.5">費用120万円｜拡散力UP＆全国じわ伸び</div>
+              </button>
+
+              <button id="actionFundBtn" type="button" class="p-3 rounded-xl bg-amber-600/20 hover:bg-amber-600/30 disabled:opacity-40 disabled:pointer-events-none border border-amber-400/40 text-left transition">
+                <div class="font-bold text-sm text-amber-200">💴 資金＆協力者集め</div>
+                <div class="text-[11px] text-slate-300 mt-0.5">費用不要｜資金+180万円＆協力者+1</div>
+              </button>
+
+              <button id="actionTraitBtn" type="button" class="p-3 rounded-xl bg-rose-600/20 hover:bg-rose-600/30 disabled:opacity-40 disabled:pointer-events-none border border-rose-400/40 text-left transition">
+                <div id="traitBtnTitle" class="font-bold text-sm text-rose-200">⚡ リーダー固有特性</div>
+                <div id="traitBtnSub" class="text-[11px] text-slate-300 mt-0.5">費用250万円｜強力ブースト（1回/ターン）</div>
+              </button>
+            </div>
+
+            <button id="endTurnBtn" type="button" class="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 disabled:opacity-40 disabled:pointer-events-none text-white font-bold text-sm shadow-lg shadow-emerald-500/20 transition">
+              ターンを終了する
+            </button>
+          </div>
+
+          <!-- 選挙速報ログ -->
+          <div class="bg-slate-900/95 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl space-y-2.5">
+            <h3 class="text-sm font-bold text-white">選挙速報ログ</h3>
+            <div id="battleLogList" class="max-h-56 overflow-y-auto custom-scroll space-y-1.5 pr-1 text-xs"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 結果モーダル ==================== -->
+    <div id="resultModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+      <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-6 space-y-5 shadow-2xl text-center">
+        <div class="text-xs font-bold uppercase tracking-widest text-amber-300">開票結果確定</div>
+        <h2 id="resultWinnerTitle" class="text-2xl font-black text-white">勝利！</h2>
+        <p id="resultSummaryText" class="text-sm text-slate-300 leading-relaxed"></p>
+        <div class="grid grid-cols-2 gap-3 bg-slate-950 p-4 rounded-xl border border-slate-800">
+          <div>
+            <div id="resultP1Name" class="text-xs text-sky-300 font-bold truncate">陣営1</div>
+            <div id="resultP1Seats" class="text-2xl font-black text-white mt-0.5">0議席</div>
+          </div>
+          <div>
+            <div id="resultP2Name" class="text-xs text-rose-300 font-bold truncate">陣営2</div>
+            <div id="resultP2Seats" class="text-2xl font-black text-white mt-0.5">0議席</div>
+          </div>
+        </div>
+        <button id="resultReturnLobbyBtn" type="button" class="w-full py-3.5 px-5 rounded-xl bg-sky-500 hover:bg-sky-400 text-white font-bold text-sm transition">
+          ロビーへ戻る
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    // =========================================================================
+    // Firebase Realtime Database 設定
+    // =========================================================================
+    const firebaseConfig = {
+      apiKey: "AIzaSyDczTAZbHgB45ympU13LJgF-wbXu7hPC9Y",
+      authDomain: "election-24ae6.firebaseapp.com",
+      databaseURL: "https://election-24ae6-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "election-24ae6",
+      storageBucket: "election-24ae6.firebasestorage.app",
+      messagingSenderId: "576357356955",
+      appId: "1:576357356955:web:292d662af312eea1397d3e",
+      measurementId: "G-J1KK3HYMGW"
+    };
+
+    let rtdb = null;
+    let firebaseReady = false;
+    try {
+      if (window.firebase && !firebase.apps.length) {
+        firebase.initializeApp(firebaseConfig);
+      }
+      if (window.firebase && typeof firebase.database === "function") {
+        rtdb = firebase.database();
+        firebaseReady = true;
+      }
+    } catch (err) {
+      console.warn("Firebase initialization fallback:", err);
+    }
+
+    // 同一ブラウザ別タブ同期用 BroadcastChannel
+    let bcChannel = null;
+    try {
+      if (typeof BroadcastChannel !== "undefined") {
+        bcChannel = new BroadcastChannel("shuinsen_wars_465_online_v1");
+      }
+    } catch (err) {
+      bcChannel = null;
+    }
+
+    // =========================================================================
+    // ゲーム定数・データ定義
+    // =========================================================================
+    const TOTAL_SEATS = 465;
+    const MAJORITY_SEATS = 233;
+    const MAX_TURNS = 12;
+
+    const PARTY_PRESETS = [
+      "未来創造党",
+      "蒼穹改革連合",
+      "日本再興の会",
+      "市民生活ネット",
+      "明日の希望党",
+      "列島躍進フォーラム",
+      "新時代政策会議",
+      "太陽と風の党"
+    ];
+
+    const LEADERS = {
+      takaichi: {
+        id: "takaichi",
+        name: "高市早苗",
+        badge: "保守・国家強靭化",
+        passiveText: "初期資金 +300万円／街頭演説の支持率上昇 +2%",
+        bonusStartFunds: 300,
+        speechBonus: 2,
+        traitName: "鉄の意志・総力演説",
+        traitDesc: "費用250万円｜選択選挙区の支持率 +10%（1ターン1回）",
+        traitCost: 250,
+        traitGain: 10
+      },
+      noda: {
+        id: "noda",
+        name: "野田佳彦",
+        badge: "中道・現実路線",
+        passiveText: "初期資金 +150万円／街頭演説の支持率上昇 +1%",
+        bonusStartFunds: 150,
+        speechBonus: 1,
+        traitName: "ドジョウの粘り・草の根動員",
+        traitDesc: "費用250万円｜選択選挙区の支持率 +8% ＆ 協力者 +1（1ターン1回）",
+        traitCost: 250,
+        traitGain: 8
+      }
+    };
+
+    const AI_DIFFICULTY_INFO = {
+      easy: {
+        label: "イージー",
+        desc: "やさしいAIです。演説やSNS拡散は控えめで、初心者でも議席を伸ばしやすい設定です。",
+        speechGain: 5,
+        snsGain: 2,
+        traitChance: 0.25,
+        fundsBonus: 100
+      },
+      normal: {
+        label: "ノーマル",
+        desc: "標準的な判断力で演説とSNS拡散を行います。接戦の選挙区を優先して狙ってきます。",
+        speechGain: 7,
+        snsGain: 3,
+        traitChance: 0.6,
+        fundsBonus: 180
+      },
+      hard: {
+        label: "ハード",
+        desc: "積極的なSNS拡散と的確な選挙区選定で議席を奪いに来る手強いAIです。",
+        speechGain: 9,
+        snsGain: 5,
+        traitChance: 0.9,
+        fundsBonus: 260
+      }
+    };
+
+    // 47都道府県データ（合計465議席）＋ 12列グリッドの日本地図配置座標（row: 1..9, col: 1..12）
+    const PREFECTURES_DATA = [
+      { name: "北海道", region: "北海道・東北", seats: 25, row: 1, col: 10 },
+      { name: "青森県", region: "北海道・東北", seats: 6,  row: 2, col: 10 },
+      { name: "秋田県", region: "北海道・東北", seats: 5,  row: 3, col: 9 },
+      { name: "岩手県", region: "北海道・東北", seats: 6,  row: 3, col: 10 },
+      { name: "山形県", region: "北海道・東北", seats: 6,  row: 4, col: 9 },
+      { name: "宮城県", region: "北海道・東北", seats: 12, row: 4, col: 10 },
+      { name: "福島県", region: "北海道・東北", seats: 10, row: 5, col: 10 },
+
+      { name: "茨城県", region: "北関東・甲信", seats: 14, row: 6, col: 10 },
+      { name: "栃木県", region: "北関東・甲信", seats: 10, row: 6, col: 9 },
+      { name: "群馬県", region: "北関東・甲信", seats: 9,  row: 6, col: 8 },
+      { name: "埼玉県", region: "南関東",       seats: 26, row: 7, col: 9 },
+      { name: "千葉県", region: "南関東",       seats: 24, row: 7, col: 10 },
+      { name: "東京都", region: "南関東",       seats: 30, row: 8, col: 9 },
+      { name: "神奈川県", region: "南関東",     seats: 30, row: 8, col: 10 },
+      { name: "山梨県", region: "北関東・甲信", seats: 4,  row: 7, col: 8 },
+      { name: "長野県", region: "北関東・甲信", seats: 9,  row: 6, col: 7 },
+
+      { name: "新潟県", region: "北陸・東海",   seats: 11, row: 5, col: 8 },
+      { name: "富山県", region: "北陸・東海",   seats: 5,  row: 5, col: 7 },
+      { name: "石川県", region: "北陸・東海",   seats: 6,  row: 5, col: 6 },
+      { name: "福井県", region: "北陸・東海",   seats: 4,  row: 6, col: 6 },
+      { name: "岐阜県", region: "北陸・東海",   seats: 8,  row: 6, col: 7 },
+      { name: "静岡県", region: "北陸・東海",   seats: 15, row: 8, col: 8 },
+      { name: "愛知県", region: "北陸・東海",   seats: 26, row: 7, col: 7 },
+      { name: "三重県", region: "北陸・東海",   seats: 7,  row: 8, col: 7 },
+
+      { name: "滋賀県", region: "近畿",         seats: 6,  row: 6, col: 5 },
+      { name: "京都府", region: "近畿",         seats: 11, row: 6, col: 4 },
+      { name: "大阪府", region: "近畿",         seats: 29, row: 7, col: 5 },
+      { name: "兵庫県", region: "近畿",         seats: 19, row: 7, col: 4 },
+      { name: "奈良県", region: "近畿",         seats: 5,  row: 8, col: 5 },
+      { name: "和歌山県", region: "近畿",       seats: 5,  row: 8, col: 4 },
+
+      { name: "鳥取県", region: "中国・四国",   seats: 4,  row: 6, col: 3 },
+      { name: "島根県", region: "中国・四国",   seats: 4,  row: 6, col: 2 },
+      { name: "岡山県", region: "中国・四国",   seats: 8,  row: 7, col: 3 },
+      { name: "広島県", region: "中国・四国",   seats: 11, row: 7, col: 2 },
+      { name: "山口県", region: "中国・四国",   seats: 6,  row: 7, col: 1 },
+
+      { name: "徳島県", region: "中国・四国",   seats: 4,  row: 8, col: 3 },
+      { name: "香川県", region: "中国・四国",   seats: 5,  row: 8, col: 2 },
+      { name: "愛媛県", region: "中国・四国",   seats: 6,  row: 9, col: 2 },
+      { name: "高知県", region: "中国・四国",   seats: 4,  row: 9, col: 3 },
+
+      { name: "福岡県", region: "九州・沖縄",   seats: 19, row: 8, col: 1 },
+      { name: "佐賀県", region: "九州・沖縄",   seats: 4,  row: 8, col: 0 },
+      { name: "長崎県", region: "九州・沖縄",   seats: 6,  row: 9, col: 0 },
+      { name: "熊本県", region: "九州・沖縄",   seats: 8,  row: 9, col: 1 },
+      { name: "大分県", region: "九州・沖縄",   seats: 5,  row: 8, col: 1 },
+      { name: "宮崎県", region: "九州・沖縄",   seats: 5,  row: 9, col: 2 },
+      { name: "鹿児島県", region: "九州・沖縄", seats: 7,  row: 9, col: 1 },
+      { name: "沖縄県", region: "九州・沖縄",   seats: 6,  row: 9, col: 4 }
+    ];
+
+    const REGION_GROUPS = [
+      "北海道・東北",
+      "北関東・甲信",
+      "南関東",
+      "北陸・東海",
+      "近畿",
+      "中国・四国",
+      "九州・沖縄"
+    ];
+
+    // =========================================================================
+    // UI状態＆ゲーム状態
+    // =========================================================================
+    const uiState = {
+      lobbyTab: "ai", // "ai" | "online"
+      selectedLeaderId: "takaichi",
+      aiDifficulty: "normal",
+      screen: "lobby", // "lobby" | "battle"
+      localSeat: 0, // 0 = P1, 1 = P2
+      selectedPrefIndex: 12, // 東京都
+      roomId: "",
+      onlineRole: null, // "host" | "guest" | null
+      roomUnsubscribe: null,
+      finished: false
+    };
+
+    let gameState = null;
+
+    // =========================================================================
+    // ユーティリティ関数
+    // =========================================================================
+    function showToast(message, tone = "info") {
+      const container = document.getElementById("toastContainer");
+      const el = document.createElement("div");
+      const palette = {
+        info: "bg-slate-900 border-sky-500/60 text-sky-100",
+        success: "bg-slate-900 border-emerald-500/60 text-emerald-100",
+        warn: "bg-slate-900 border-amber-500/60 text-amber-100",
+        error: "bg-slate-900 border-rose-500/60 text-rose-100"
+      };
+      el.className = `px-4 py-3 rounded-xl border text-xs sm:text-sm font-semibold shadow-xl transition-all duration-200 ${palette[tone] || palette.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = "0";
+        el.style.transform = "translateY(6px)";
+        setTimeout(() => el.remove(), 220);
+      }, 2800);
+    }
+
+    function setSyncBadge(text, colorClass = "bg-emerald-400") {
+      const badge = document.getElementById("syncStatusBadge");
+      badge.innerHTML = `<span class="w-2 h-2 rounded-full ${colorClass}"></span>${text}`;
+    }
+
+    function generateRoomCode() {
+      const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+      let code = "";
+      for (let i = 0; i < 6; i++) {
+        code += chars[Math.floor(Math.random() * chars.length)];
+      }
+      return code;
+    }
+
+    function sanitizePartyName(raw, fallback) {
+      const cleaned = (raw || "").trim();
+      return cleaned ? cleaned.slice(0, 20) : fallback;
+    }
+
+    function pushLog(state, text) {
+      if (!state.logs) state.logs = [];
+      state.logs.unshift({
+        id: Date.now() + "-" + Math.random().toString(36).slice(2, 7),
+        text
+      });
+      if (state.logs.length > 40) {
+        state.logs.length = 40;
+      }
+    }
+
+    function createInitialGameState({
+      mode,
+      aiDifficulty = "normal",
+      roomId = "",
+      p1Name,
+      p1LeaderId,
+      p2Name,
+      p2LeaderId
+    }) {
+      const l1 = LEADERS[p1LeaderId] || LEADERS.takaichi;
+      const l2 = LEADERS[p2LeaderId] || LEADERS.noda;
+
+      const prefs = PREFECTURES_DATA.map((p) => ({
+        name: p.name,
+        region: p.region,
+        seats: p.seats,
+        row: p.row,
+        col: p.col,
+        p1Support: 50
+      }));
+
+      const state = {
+        mode,
+        aiDifficulty,
+        roomId,
+        turn: 0, // 0 = P1, 1 = P2
+        turnNumber: 1,
+        traitUsedThisTurn: [false, false],
+        winner: null, // null | 0 | 1 | "draw"
+        winReason: "",
+        players: [
+          {
+            name: sanitizePartyName(p1Name, "陣営1"),
+            leaderId: l1.id,
+            funds: 600 + l1.bonusStartFunds,
+            supporters: 2,
+            sns: 1
+          },
+          {
+            name: sanitizePartyName(p2Name, "陣営2"),
+            leaderId: l2.id,
+            funds: 600 + l2.bonusStartFunds,
+            supporters: 2,
+            sns: 1
+          }
+        ],
+        prefs,
+        logs: []
+      };
+
+      pushLog(state, `選挙戦スタート！${state.players[0].name} vs ${state.players[1].name}`);
+      return state;
+    }
+
+    function computeSeatsSummary(state) {
+      let p1Seats = 0;
+      let p2Seats = 0;
+
+      const perPref = state.prefs.map((pref) => {
+        const share1 = Math.max(0, Math.min(100, Number(pref.p1Support) || 50));
+        const share2 = 100 - share1;
+        const s1 = Math.round((pref.seats * share1) / 100);
+        const s2 = pref.seats - s1;
+        p1Seats += s1;
+        p2Seats += s2;
+        return {
+          p1Support: share1,
+          p2Support: share2,
+          p1Seats: s1,
+          p2Seats: s2
+        };
+      });
+
+      return { p1Seats, p2Seats, perPref };
+    }
+
+    function checkAndApplyVictory(state) {
+      if (state.winner !== null) return true;
+      const { p1Seats, p2Seats } = computeSeatsSummary(state);
+
+      if (p1Seats >= MAJORITY_SEATS) {
+        state.winner = 0;
+        state.winReason = `${state.players[0].name} が過半数（233議席）に到達しました！`;
+        pushLog(state, `🏆 ${state.winReason}`);
+        return true;
+      }
+      if (p2Seats >= MAJORITY_SEATS) {
+        state.winner = 1;
+        state.winReason = `${state.players[1].name} が過半数（233議席）に到達しました！`;
+        pushLog(state, `🏆 ${state.winReason}`);
+        return true;
+      }
+      if (state.turnNumber > MAX_TURNS) {
+        if (p1Seats > p2Seats) {
+          state.winner = 0;
+          state.winReason = `全12ターン終了！${state.players[0].name} が ${p1Seats} 議席で勝利しました。`;
+        } else if (p2Seats > p1Seats) {
+          state.winner = 1;
+          state.winReason = `全12ターン終了！${state.players[1].name} が ${p2Seats} 議席で勝利しました。`;
+        } else {
+          state.winner = "draw";
+          state.winReason = `全12ターン終了！両陣営 ${p1Seats} 議席の引き分けです。`;
+        }
+        pushLog(state, `🏁 ${state.winReason}`);
+        return true;
+      }
+      return false;
+    }
+
+    // =========================================================================
+    // オンライン同期（Firebase Realtime Database + BroadcastChannel）
+    // =========================================================================
+    function cleanupRoomSubscription() {
+      if (typeof uiState.roomUnsubscribe === "function") {
+        try {
+          uiState.roomUnsubscribe();
+        } catch (e) {
+          // ignore
+        }
+        uiState.roomUnsubscribe = null;
+      }
+    }
+
+    function syncRoomData(roomId, payload) {
+      if (!roomId) return;
+      if (firebaseReady && rtdb) {
+        rtdb.ref(`rooms/${roomId}`).set(payload).catch((err) => {
+          console.error("Firebase write error:", err);
+          showToast("通信エラーが発生しました", "error");
+        });
+      }
+      if (bcChannel) {
+        try {
+          bcChannel.postMessage({ roomId, payload });
+        } catch (e) {
+          // ignore
+        }
+      }
+    }
+
+    function broadcastCurrentGameState() {
+      if (!gameState || gameState.mode !== "online" || !gameState.roomId) return;
+      syncRoomData(gameState.roomId, {
+        status: gameState.winner !== null ? "finished" : "playing",
+        updatedAt: Date.now(),
+        state: gameState
+      });
+    }
+
+    function handleIncomingRoomPayload(payload) {
+      if (!payload) return;
+      if (payload.state) {
+        gameState = payload.state;
+        if (uiState.screen !== "battle") {
+          enterBattleScreen();
+        }
+        renderBattle();
+      }
+    }
+
+    function subscribeToRoom(roomId) {
+      cleanupRoomSubscription();
+      if (!roomId) return;
+
+      let firebaseOff = null;
+      if (firebaseReady && rtdb) {
+        const ref = rtdb.ref(`rooms/${roomId}`);
+        const listener = (snap) => {
+          const val = snap.val();
+          if (val) handleIncomingRoomPayload(val);
+        };
+        ref.on("value", listener);
+        firebaseOff = () => ref.off("value", listener);
+      }
+
+      let bcHandler = null;
+      if (bcChannel) {
+        bcHandler = (event) => {
+          const msg = event.data;
+          if (msg && msg.roomId === roomId && msg.payload) {
+            handleIncomingRoomPayload(msg.payload);
+          }
+        };
+        bcChannel.addEventListener("message", bcHandler);
+      }
+
+      uiState.roomUnsubscribe = () => {
+        if (firebaseOff) firebaseOff();
+        if (bcChannel && bcHandler) bcChannel.removeEventListener("message", bcHandler);
+      };
+    }
+
+    // =========================================================================
+    // 画面遷移・ロビー描画
+    // =========================================================================
+    function switchLobbyTab(tab) {
+      uiState.lobbyTab = tab;
+      const isAi = tab === "ai";
+
+      const tabAi = document.getElementById("tabAiMode");
+      const tabOnline = document.getElementById("tabOnlineMode");
+      const aiPanel = document.getElementById("aiSetupPanel");
+      const onlinePanel = document.getElementById("onlineSetupPanel");
+
+      if (isAi) {
+        tabAi.className = "p-4 rounded-2xl border text-left transition flex items-start gap-4 bg-sky-500/15 border-sky-400 shadow-lg shadow-sky-500/10";
+        tabOnline.className = "p-4 rounded-2xl border text-left transition flex items-start gap-4 bg-slate-900/80 border-slate-800 hover:border-slate-700";
+        aiPanel.classList.remove("hidden");
+        onlinePanel.classList.add("hidden");
+        setSyncBadge("AI対戦モード", "bg-sky-400");
+      } else {
+        tabOnline.className = "p-4 rounded-2xl border text-left transition flex items-start gap-4 bg-rose-500/15 border-rose-400 shadow-lg shadow-rose-500/10";
+        tabAi.className = "p-4 rounded-2xl border text-left transition flex items-start gap-4 bg-slate-900/80 border-slate-800 hover:border-slate-700";
+        onlinePanel.classList.remove("hidden");
+        aiPanel.classList.add("hidden");
+        if (!document.getElementById("roomIdInput").value.trim()) {
+          document.getElementById("roomIdInput").value = generateRoomCode();
+        }
+        setSyncBadge(firebaseReady ? "オンライン準備OK" : "ローカル同期モード", "bg-emerald-400");
+      }
+    }
+
+    function renderLeaderCards() {
+      const grid = document.getElementById("leaderCardsGrid");
+      grid.innerHTML = "";
+
+      Object.values(LEADERS).forEach((leader) => {
+        const selected = uiState.selectedLeaderId === leader.id;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `p-4 rounded-xl border text-left transition space-y-1.5 ${
+          selected
+            ? "bg-sky-500/15 border-sky-400 shadow-md shadow-sky-500/10"
+            : "bg-slate-950/80 border-slate-800 hover:border-slate-700"
+        }`;
+        btn.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-extrabold text-sm sm:text-base text-white">${leader.name}</span>
+            <span class="text-[11px] px-2 py-0.5 rounded bg-slate-800 text-sky-300 font-semibold">${leader.badge}</span>
+          </div>
+          <p class="text-xs text-slate-300">${leader.passiveText}</p>
+          <p class="text-[11px] text-amber-300/90 font-medium">特性：${leader.traitName}</p>
+        `;
+        btn.addEventListener("click", () => {
+          uiState.selectedLeaderId = leader.id;
+          renderLeaderCards();
+        });
+        grid.appendChild(btn);
+      });
+    }
+
+    function selectAiDifficulty(diff) {
+      uiState.aiDifficulty = diff;
+      document.querySelectorAll(".ai-diff-btn").forEach((btn) => {
+        const active = btn.dataset.aiDiff === diff;
+        btn.className = `ai-diff-btn px-3 py-3 rounded-xl border text-center transition ${
+          active
+            ? "bg-sky-500/20 border-sky-400 shadow"
+            : "bg-slate-950 border-slate-800 hover:border-slate-600"
+        }`;
+      });
+      const info = AI_DIFFICULTY_INFO[diff] || AI_DIFFICULTY_INFO.normal;
+      document.getElementById("aiDiffDesc").textContent = info.desc;
+    }
+
+    function enterBattleScreen() {
+      uiState.screen = "battle";
+      uiState.finished = false;
+      document.getElementById("lobbyScreen").classList.add("hidden");
+      document.getElementById("battleScreen").classList.remove("hidden");
+      document.getElementById("resultModal").classList.add("hidden");
+      setSyncBadge(gameState.mode === "online" ? `ルーム: ${gameState.roomId}` : "AI対戦中", "bg-emerald-400");
+    }
+
+    function returnToLobby() {
+      cleanupRoomSubscription();
+      uiState.screen = "lobby";
+      uiState.onlineRole = null;
+      gameState = null;
+      document.getElementById("battleScreen").classList.add("hidden");
+      document.getElementById("resultModal").classList.add("hidden");
+      document.getElementById("lobbyScreen").classList.remove("hidden");
+      switchLobbyTab(uiState.lobbyTab);
+    }
+
+    // =========================================================================
+    // 対戦アクション＆ターン進行
+    // =========================================================================
+    function isMyTurnNow() {
+      if (!gameState || gameState.winner !== null) return false;
+      if (gameState.mode === "ai") {
+        return Number(gameState.turn) === 0;
+      }
+      return Number(gameState.turn) === Number(uiState.localSeat);
+    }
+
+    function applySpeechAction(actorIdx, prefIdx) {
+      const actor = gameState.players[actorIdx];
+      const leader = LEADERS[actor.leaderId] || LEADERS.takaichi;
+      const pref = gameState.prefs[prefIdx];
+      const cost = 100;
+
+      if (actor.funds < cost) {
+        showToast("資金が足りません（100万円必要）", "warn");
+        return false;
+      }
+
+      actor.funds -= cost;
+      const baseGain = gameState.mode === "ai" && actorIdx === 1
+        ? (AI_DIFFICULTY_INFO[gameState.aiDifficulty]?.speechGain || 7)
+        : 6;
+      const gain = baseGain + leader.speechBonus + Math.min(4, Math.floor(actor.supporters / 3));
+
+      if (actorIdx === 0) {
+        pref.p1Support = Math.min(95, pref.p1Support + gain);
+      } else {
+        pref.p2Support = Math.max(5, 100 - pref.p1Support - gain);
+        pref.p1Support = 100 - pref.p2Support;
+      }
+
+      pushLog(stateOrCurrent(), `🎤 ${actor.name} が ${pref.name} で街頭演説（支持率変動 +${gain}%）`);
+      checkAndApplyVictory(gameState);
+      return true;
+    }
+
+    function stateOrCurrent() {
+      return gameState;
+    }
+
+    function applySnsAction(actorIdx, prefIdx) {
+      const actor = gameState.players[actorIdx];
+      const pref = gameState.prefs[prefIdx];
+      const cost = 120;
+
+      if (actor.funds < cost) {
+        showToast("資金が足りません（120万円必要）", "warn");
+        return false;
+      }
+
+      actor.funds -= cost;
+      actor.sns += 1;
+      const mainGain = gameState.mode === "ai" && actorIdx === 1
+        ? (AI_DIFFICULTY_INFO[gameState.aiDifficulty]?.snsGain || 3)
+        : 4;
+      const rippleGain = 1 + Math.floor(actor.sns / 3);
+
+      gameState.prefs.forEach((p, idx) => {
+        const delta = idx === prefIdx ? mainGain : rippleGain;
+        if (actorIdx === 0) {
+          p.p1Support = Math.min(95, p.p1Support + delta);
+        } else {
+          p.p1Support = Math.max(5, p.p1Support - delta);
+        }
+      });
+
+      pushLog(gameState, `📱 ${actor.name} がSNS拡散を発動（拡散力Lv.${actor.sns}／全国へ波及）`);
+      checkAndApplyVictory(gameState);
+      return true;
+    }
+
+    function applyFundAction(actorIdx) {
+      const actor = gameState.players[actorIdx];
+      const gainFunds = 180;
+      actor.funds += gainFunds;
+      actor.supporters += 1;
+      pushLog(gameState, `💴 ${actor.name} が資金+${gainFunds}万円・協力者+1を獲得`);
+      return true;
+    }
+
+    function applyTraitAction(actorIdx, prefIdx) {
+      const actor = gameState.players[actorIdx];
+      const leader = LEADERS[actor.leaderId] || LEADERS.takaichi;
+      const pref = gameState.prefs[prefIdx];
+
+      if (gameState.traitUsedThisTurn[actorIdx]) {
+        showToast("このターンの固有特性はすでに使用済みです", "warn");
+        return false;
+      }
+      if (actor.funds < leader.traitCost) {
+        showToast(`資金が足りません（${leader.traitCost}万円必要）`, "warn");
+        return false;
+      }
+
+      actor.funds -= leader.traitCost;
+      gameState.traitUsedThisTurn[actorIdx] = true;
+
+      if (actorIdx === 0) {
+        pref.p1Support = Math.min(98, pref.p1Support + leader.traitGain);
+      } else {
+        pref.p1Support = Math.max(2, pref.p1Support - leader.traitGain);
+      }
+
+      if (leader.id === "noda") {
+        actor.supporters += 1;
+      }
+
+      pushLog(gameState, `⚡ ${actor.name}（${leader.name}）が「${leader.traitName}」を発動！`);
+      checkAndApplyVictory(gameState);
+      return true;
+    }
+
+    function advanceTurn() {
+      if (!gameState || gameState.winner !== null) return;
+
+      if (checkAndApplyVictory(gameState)) {
+        renderBattle();
+        broadcastCurrentGameState();
+        return;
+      }
+
+      const nextTurn = Number(gameState.turn) === 0 ? 1 : 0;
+      gameState.turn = nextTurn;
+      gameState.traitUsedThisTurn[nextTurn] = false;
+
+      if (nextTurn === 0) {
+        gameState.turnNumber += 1;
+        if (checkAndApplyVictory(gameState)) {
+          renderBattle();
+          broadcastCurrentGameState();
+          return;
+        }
+      }
+
+      // ターン開始時の定期資金支給
+      const activePlayer = gameState.players[nextTurn];
+      const aiBonus = gameState.mode === "ai" && nextTurn === 1
+        ? (AI_DIFFICULTY_INFO[gameState.aiDifficulty]?.fundsBonus || 180)
+        : 0;
+      const income = 140 + activePlayer.supporters * 20 + aiBonus;
+      activePlayer.funds += income;
+
+      renderBattle();
+      broadcastCurrentGameState();
+
+      // AIの番なら自動で行動してターン終了
+      if (gameState.mode === "ai" && nextTurn === 1 && gameState.winner === null) {
+        setTimeout(runAiTurn, 650);
+      }
+    }
+
+    function runAiTurn() {
+      if (!gameState || gameState.mode !== "ai" || Number(gameState.turn) !== 1 || gameState.winner !== null) {
+        return;
+      }
+
+      const diffInfo = AI_DIFFICULTY_INFO[gameState.aiDifficulty] || AI_DIFFICULTY_INFO.normal;
+      const aiPlayer = gameState.players[1];
+
+      // 議席が多くて接戦（P1支持率 40%〜62%）の選挙区を優先的に狙う
+      const scoredPrefs = gameState.prefs
+        .map((p, idx) => {
+          const closeness = 100 - Math.abs(p.p1Support - 50) * 2;
+          const weight = p.seats * 2 + closeness + (uiState.aiDifficulty === "hard" ? Math.random() * 10 : Math.random() * 35);
+          return { idx, weight };
+        })
+        .sort((a, b) => b.weight - a.weight);
+
+      const targetIdx = scoredPrefs[0]?.idx ?? 12;
+
+      if (!gameState.traitUsedThisTurn[1] && aiPlayer.funds >= 250 && Math.random() < diffInfo.traitChance) {
+        applyTraitAction(1, targetIdx);
+      }
+
+      if (aiPlayer.funds >= 120 && (uiState.aiDifficulty === "hard" ? Math.random() < 0.65 : Math.random() < 0.35)) {
+        applySnsAction(1, targetIdx);
+      } else if (aiPlayer.funds >= 100) {
+        applySpeechAction(1, targetIdx);
+      } else {
+        applyFundAction(1);
+      }
+
+      renderBattle();
+      setTimeout(() => {
+        advanceTurn();
+      }, 450);
+    }
+
+    // =========================================================================
+    // 対戦画面の描画（47都道府県日本地図・陣営名・手番操作）
+    // =========================================================================
+    function renderBattle() {
+      if (!gameState) return;
+
+      const p0 = gameState.players[0];
+      const p1 = gameState.players[1];
+      const l0 = LEADERS[p0.leaderId] || LEADERS.takaichi;
+      const l1 = LEADERS[p1.leaderId] || LEADERS.noda;
+      const { p1Seats, p2Seats, perPref } = computeSeatsSummary(gameState);
+
+      // ヘッダー＆バッジ
+      const turnNumDisplay = Math.min(gameState.turnNumber, MAX_TURNS);
+      document.getElementById("turnBadge").textContent = `ターン ${turnNumDisplay} / ${MAX_TURNS}`;
+
+      if (gameState.mode === "ai") {
+        const dLabel = AI_DIFFICULTY_INFO[gameState.aiDifficulty]?.label || "ノーマル";
+        document.getElementById("modeBadge").textContent = `AI対戦（${dLabel}）`;
+      } else {
+        document.getElementById("modeBadge").textContent = `オンライン対戦（ルーム ${gameState.roomId}）`;
+      }
+
+      // P1 / P2 各陣営名・リーダー・ステータス表示
+      document.getElementById("p1PartyLabel").textContent = p0.name;
+      document.getElementById("p1LeaderLabel").textContent = l0.name;
+      document.getElementById("p1FundsLabel").textContent = p0.funds.toLocaleString();
+      document.getElementById("p1SupportersLabel").textContent = p0.supporters;
+      document.getElementById("p1SnsLabel").textContent = p0.sns;
+      document.getElementById("p1SeatsLabel").textContent = p1Seats;
+
+      document.getElementById("p2PartyLabel").textContent = p1.name;
+      document.getElementById("p2LeaderLabel").textContent = l1.name;
+      document.getElementById("p2FundsLabel").textContent = p1.funds.toLocaleString();
+      document.getElementById("p2SupportersLabel").textContent = p1.supporters;
+      document.getElementById("p2SnsLabel").textContent = p1.sns;
+      document.getElementById("p2SeatsLabel").textContent = p2Seats;
+
+      document.getElementById("p1GaugeCaption").textContent = `${p0.name}: ${p1Seats}議席`;
+      document.getElementById("p2GaugeCaption").textContent = `${p1.name}: ${p2Seats}議席`;
+      document.getElementById("legendP1Name").textContent = `${p0.name} 優勢`;
+      document.getElementById("legendP2Name").textContent = `${p1.name} 優勢`;
+
+      const p1Pct = Math.min(100, (p1Seats / TOTAL_SEATS) * 100);
+      const p2Pct = Math.min(100, (p2Seats / TOTAL_SEATS) * 100);
+      document.getElementById("p1SeatBar").style.width = `${p1Pct}%`;
+      document.getElementById("p2SeatBar").style.width = `${p2Pct}%`;
+
+      // アクティブ手番ハイライト
+      const activeIdx = Number(gameState.turn);
+      document.getElementById("p1Card").classList.toggle("ring-2", activeIdx === 0);
+      document.getElementById("p1Card").classList.toggle("ring-sky-400", activeIdx === 0);
+      document.getElementById("p2Card").classList.toggle("ring-2", activeIdx === 1);
+      document.getElementById("p2Card").classList.toggle("ring-rose-400", activeIdx === 1);
+
+      // 地域ブロック別 議席サマリー
+      const regionRow = document.getElementById("regionSummaryRow");
+      regionRow.innerHTML = "";
+      REGION_GROUPS.forEach((reg) => {
+        let r1 = 0;
+        let r2 = 0;
+        gameState.prefs.forEach((pref, idx) => {
+          if (pref.region === reg) {
+            r1 += perPref[idx].p1Seats;
+            r2 += perPref[idx].p2Seats;
+          }
+        });
+        const card = document.createElement("div");
+        card.className = "px-2.5 py-2 rounded-xl bg-slate-950/90 border border-slate-800 text-[11px]";
+        card.innerHTML = `
+          <div class="font-bold text-slate-200 truncate">${reg}</div>
+          <div class="flex justify-between mt-1 font-semibold">
+            <span class="text-sky-400">${r1}</span>
+            <span class="text-slate-500">vs</span>
+            <span class="text-rose-400">${r2}</span>
+          </div>
+        `;
+        regionRow.appendChild(card);
+      });
+
+      // 47都道府県 日本地図グリッド描画
+      const mapGrid = document.getElementById("japanMapGrid");
+      mapGrid.innerHTML = "";
+      gameState.prefs.forEach((pref, idx) => {
+        const info = perPref[idx];
+        const isSelected = idx === uiState.selectedPrefIndex;
+        const p1Leading = info.p1Support >= 50;
+
+        const tile = document.createElement("button");
+        tile.type = "button";
+        tile.style.gridRowStart = String(pref.row);
+        tile.style.gridColumnStart = String(Math.max(1, Math.min(12, pref.col)));
+        tile.className = `pref-tile px-1.5 py-1 rounded-lg border text-left flex flex-col justify-between overflow-hidden ${
+          p1Leading
+            ? "bg-sky-500/20 border-sky-400/50 text-sky-100"
+            : "bg-rose-500/20 border-rose-400/50 text-rose-100"
+        } ${isSelected ? "ring-2 ring-amber-300 border-amber-300 z-10" : ""}`;
+
+        const shortName = pref.name.replace(/(都|府|県)$/, "");
+        tile.innerHTML = `
+          <div class="flex items-center justify-between gap-0.5 leading-none">
+            <span class="text-[10px] font-bold truncate">${shortName}</span>
+            <span class="text-[10px] font-black text-amber-300 shrink-0">${pref.seats}</span>
+          </div>
+          <div class="text-[9px] font-semibold truncate opacity-90">
+            ${p1Leading ? p0.name : p1.name} ${info.p1Seats}/${info.p2Seats}
+          </div>
+        `;
+        tile.addEventListener("click", () => {
+          uiState.selectedPrefIndex = idx;
+          renderBattle();
+        });
+        mapGrid.appendChild(tile);
+      });
+
+      // 選択中選挙区の詳細表示
+      const selPref = gameState.prefs[uiState.selectedPrefIndex] || gameState.prefs[0];
+      const selInfo = perPref[uiState.selectedPrefIndex] || perPref[0];
+      document.getElementById("selectedPrefName").textContent = selPref.name;
+      document.getElementById("selectedPrefSeats").textContent = `${selPref.seats}議席`;
+      document.getElementById("prefP1ShareLabel").textContent = `${p0.name}: ${selInfo.p1Support}%`;
+      document.getElementById("prefP2ShareLabel").textContent = `${p1.name}: ${selInfo.p2Support}%`;
+      document.getElementById("prefP1Bar").style.width = `${selInfo.p1Support}%`;
+      document.getElementById("prefP2Bar").style.width = `${selInfo.p2Support}%`;
+      document.getElementById("prefP1SeatsDetail").textContent = `${p0.name}: ${selInfo.p1Seats}議席`;
+      document.getElementById("prefP2SeatsDetail").textContent = `${p1.name}: ${selInfo.p2Seats}議席`;
+
+      const diff = selInfo.p1Support - selInfo.p2Support;
+      const leaderBadge = document.getElementById("prefLeaderBadge");
+      if (Math.abs(diff) < 4) {
+        leaderBadge.textContent = "大接戦";
+        leaderBadge.className = "px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold";
+      } else if (diff > 0) {
+        leaderBadge.textContent = `${p0.name} リード`;
+        leaderBadge.className = "px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 font-bold";
+      } else {
+        leaderBadge.textContent = `${p1.name} リード`;
+        leaderBadge.className = "px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 font-bold";
+      }
+
+      // 自分の手番判定＆ボタン活性制御
+      const myTurn = isMyTurnNow();
+      const currentActorIdx = Number(gameState.turn);
+      const currentLeader = LEADERS[gameState.players[currentActorIdx]?.leaderId] || LEADERS.takaichi;
+
+      const hintEl = document.getElementById("turnActionHint");
+      if (gameState.winner !== null) {
+        hintEl.textContent = "試合終了";
+        hintEl.className = "text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700";
+      } else if (myTurn) {
+        hintEl.textContent = `${gameState.players[currentActorIdx].name} の番です`;
+        hintEl.className = "text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40";
+      } else {
+        hintEl.textContent = `${gameState.players[currentActorIdx].name} の手番待ち...`;
+        hintEl.className = "text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-400/30";
+      }
+
+      document.getElementById("traitBtnTitle").textContent = `⚡ ${currentLeader.traitName}`;
+      document.getElementById("traitBtnSub").textContent = currentLeader.traitDesc;
+
+      const traitDisabled = !myTurn || Boolean(gameState.traitUsedThisTurn[currentActorIdx]);
+      document.getElementById("actionSpeechBtn").disabled = !myTurn;
+      document.getElementById("actionSnsBtn").disabled = !myTurn;
+      document.getElementById("actionFundBtn").disabled = !myTurn;
+      document.getElementById("actionTraitBtn").disabled = traitDisabled;
+      document.getElementById("endTurnBtn").disabled = !myTurn;
+
+      // 速報ログ描画
+      const logList = document.getElementById("battleLogList");
+      logList.innerHTML = "";
+      (gameState.logs || []).forEach((item) => {
+        const div = document.createElement("div");
+        div.className = "px-3 py-2 rounded-lg bg-slate-950/90 border border-slate-800/90 text-slate-200";
+        div.textContent = item.text;
+        logList.appendChild(div);
+      });
+
+      // 勝敗モーダル
+      if (gameState.winner !== null && !uiState.finished) {
+        uiState.finished = true;
+        const modal = document.getElementById("resultModal");
+        const titleEl = document.getElementById("resultWinnerTitle");
+        if (gameState.winner === "draw") {
+          titleEl.textContent = "引き分け！";
+        } else {
+          const winParty = gameState.players[gameState.winner]?.name || "勝者";
+          titleEl.textContent = `${winParty} 勝利！`;
+        }
+        document.getElementById("resultSummaryText").textContent = gameState.winReason;
+        document.getElementById("resultP1Name").textContent = p0.name;
+        document.getElementById("resultP2Name").textContent = p1.name;
+        document.getElementById("resultP1Seats").textContent = `${p1Seats}議席`;
+        document.getElementById("resultP2Seats").textContent = `${p2Seats}議席`;
+        modal.classList.remove("hidden");
+      }
+    }
+
+    // =========================================================================
+    // イベントリスナー登録
+    // =========================================================================
+    document.getElementById("tabAiMode").addEventListener("click", () => switchLobbyTab("ai"));
+    document.getElementById("tabOnlineMode").addEventListener("click", () => switchLobbyTab("online"));
+    document.getElementById("backToLobbyBtn").addEventListener("click", returnToLobby);
+    document.getElementById("resultReturnLobbyBtn").addEventListener("click", returnToLobby);
+
+    document.getElementById("randomPartyBtn").addEventListener("click", () => {
+      const current = document.getElementById("myPartyInput").value.trim();
+      const candidates = PARTY_PRESETS.filter((n) => n !== current);
+      const picked = candidates[Math.floor(Math.random() * candidates.length)] || "未来創造党";
+      document.getElementById("myPartyInput").value = picked;
+    });
+
+    document.querySelectorAll(".ai-diff-btn").forEach((btn) => {
+      btn.addEventListener("click", () => selectAiDifficulty(btn.dataset.aiDiff));
+    });
+
+    // AI対戦開始
+    document.getElementById("startAiMatchBtn").addEventListener("click", () => {
+      const myParty = sanitizePartyName(document.getElementById("myPartyInput").value, "未来創造党");
+      const aiPartyPool = PARTY_PRESETS.filter((n) => n !== myParty);
+      const aiParty = aiPartyPool[Math.floor(Math.random() * aiPartyPool.length)] || "蒼穹改革連合";
+      const aiLeaderId = uiState.selectedLeaderId === "takaichi" ? "noda" : "takaichi";
+
+      uiState.localSeat = 0;
+      gameState = createInitialGameState({
+        mode: "ai",
+        aiDifficulty: uiState.aiDifficulty,
+        p1Name: myParty,
+        p1LeaderId: uiState.selectedLeaderId,
+        p2Name: aiParty,
+        p2LeaderId: aiLeaderId
+      });
+      enterBattleScreen();
+      renderBattle();
+    });
+
+    // おまかせ相手とAI対戦（即開始）
+    document.getElementById("startRandomAiMatchBtn").addEventListener("click", () => {
+      const shuffled = [...PARTY_PRESETS].sort(() => Math.random() - 0.5);
+      const p1Name = shuffled[0];
+      const p2Name = shuffled[1];
+      const l1 = Math.random() < 0.5 ? "takaichi" : "noda";
+      const l2 = l1 === "takaichi" ? "noda" : "takaichi";
+
+      document.getElementById("myPartyInput").value = p1Name;
+      uiState.selectedLeaderId = l1;
+      renderLeaderCards();
+
+      uiState.localSeat = 0;
+      gameState = createInitialGameState({
+        mode: "ai",
+        aiDifficulty: uiState.aiDifficulty,
+        p1Name,
+        p1LeaderId: l1,
+        p2Name,
+        p2LeaderId: l2
+      });
+      enterBattleScreen();
+      renderBattle();
+    });
+
+    // ルームID再生成・コピー
+    document.getElementById("regenRoomIdBtn").addEventListener("click", () => {
+      document.getElementById("roomIdInput").value = generateRoomCode();
+      showToast("新しいルームコードを生成しました", "info");
+    });
+
+    document.getElementById("copyRoomIdBtn").addEventListener("click", () => {
+      const input = document.getElementById("roomIdInput");
+      const code = input.value.trim().toUpperCase();
+      if (!code) return;
+      input.select();
+      try {
+        document.execCommand("copy");
+        showToast(`ルームコード「${code}」をコピーしました`, "success");
+      } catch (e) {
+        showToast(`コード: ${code}`, "info");
+      }
+    });
+
+    // ルーム作成（P1として待機・相手参加で即開始）
+    document.getElementById("createRoomMatchBtn").addEventListener("click", () => {
+      const roomId = (document.getElementById("roomIdInput").value || generateRoomCode()).trim().toUpperCase();
+      document.getElementById("roomIdInput").value = roomId;
+
+      const myParty = sanitizePartyName(document.getElementById("myPartyInput").value, "未来創造党");
+      uiState.roomId = roomId;
+      uiState.onlineRole = "host";
+      uiState.localSeat = 0;
+
+      gameState = createInitialGameState({
+        mode: "online",
+        roomId,
+        p1Name: myParty,
+        p1LeaderId: uiState.selectedLeaderId,
+        p2Name: "対戦相手（待機中）",
+        p2LeaderId: uiState.selectedLeaderId === "takaichi" ? "noda" : "takaichi"
+      });
+
+      subscribeToRoom(roomId);
+      syncRoomData(roomId, {
+        status: "waiting",
+        hostParty: myParty,
+        hostLeaderId: uiState.selectedLeaderId,
+        updatedAt: Date.now(),
+        state: gameState
+      });
+
+      document.getElementById("onlineRoomStatusText").textContent =
+        `ルーム「${roomId}」を作成しました（あなたの党名：${myParty}）。相手がコードを入力して参加すると自動で開始します。`;
+      showToast(`ルーム「${roomId}」を作成しました`, "success");
+    });
+
+    // コードで参加して即開始（P2として参加し、そのまま対戦画面へ突入）
+    document.getElementById("joinRoomMatchBtn").addEventListener("click", async () => {
+      const roomId = (document.getElementById("roomIdInput").value || "").trim().toUpperCase();
+      if (!roomId) {
+        showToast("ルームコードを入力してください", "warn");
+        return;
+      }
+
+      const myParty = sanitizePartyName(document.getElementById("myPartyInput").value, "蒼穹改革連合");
+      uiState.roomId = roomId;
+      uiState.onlineRole = "guest";
+      uiState.localSeat = 1;
+
+      let existingData = null;
+      if (firebaseReady && rtdb) {
+        try {
+          const snap = await rtdb.ref(`rooms/${roomId}`).get();
+          if (snap.exists()) {
+            existingData = snap.val();
+          }
+        } catch (err) {
+          console.warn("Room read fallback:", err);
+        }
+      }
+
+      if (existingData && existingData.state) {
+        gameState = existingData.state;
+        gameState.mode = "online";
+        gameState.roomId = roomId;
+        gameState.players[1].name = myParty;
+        gameState.players[1].leaderId = uiState.selectedLeaderId;
+        pushLog(gameState, `🌐 ${myParty} がルームに参加しました！`);
+      } else {
+        gameState = createInitialGameState({
+          mode: "online",
+          roomId,
+          p1Name: "ホスト政党",
+          p1LeaderId: "takaichi",
+          p2Name: myParty,
+          p2LeaderId: uiState.selectedLeaderId
+        });
+      }
+
+      subscribeToRoom(roomId);
+      broadcastCurrentGameState();
+      enterBattleScreen();
+      renderBattle();
+      showToast(`ルーム「${roomId}」に参加して対戦を開始しました！`, "success");
+    });
+
+    // 選挙アクションボタン
+    document.getElementById("actionSpeechBtn").addEventListener("click", () => {
+      if (!isMyTurnNow()) return;
+      const actorIdx = Number(gameState.turn);
+      if (applySpeechAction(actorIdx, uiState.selectedPrefIndex)) {
+        renderBattle();
+        broadcastCurrentGameState();
+      }
+    });
+
+    document.getElementById("actionSnsBtn").addEventListener("click", () => {
+      if (!isMyTurnNow()) return;
+      const actorIdx = Number(gameState.turn);
+      if (applySnsAction(actorIdx, uiState.selectedPrefIndex)) {
+        renderBattle();
+        broadcastCurrentGameState();
+      }
+    });
+
+    document.getElementById("actionFundBtn").addEventListener("click", () => {
+      if (!isMyTurnNow()) return;
+      const actorIdx = Number(gameState.turn);
+      if (applyFundAction(actorIdx)) {
+        renderBattle();
+        broadcastCurrentGameState();
+      }
+    });
+
+    document.getElementById("actionTraitBtn").addEventListener("click", () => {
+      if (!isMyTurnNow()) return;
+      const actorIdx = Number(gameState.turn);
+      if (applyTraitAction(actorIdx, uiState.selectedPrefIndex)) {
+        renderBattle();
+        broadcastCurrentGameState();
+      }
+    });
+
+    document.getElementById("endTurnBtn").addEventListener("click", () => {
+      if (!isMyTurnNow()) return;
+      advanceTurn();
+    });
+
+    // =========================================================================
+    // 初期起動
+    // =========================================================================
+    document.getElementById("roomIdInput").value = generateRoomCode();
+    renderLeaderCards();
+    selectAiDifficulty("normal");
+    switchLobbyTab("ai");
+  </script>
+</body>
+</html>
